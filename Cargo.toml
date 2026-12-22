@@ -1,0 +1,16 @@
+[package]
+name = "calico"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ash = "0.38"
+# SDL's optional ash aliases expect AllocationCallbacks<'static>, which the pinned ash lacks.
+sdl3 = { version = "0.23", features = ["build-from-source-static"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libloading = "0.8"
+
+# Use the Vulkan 1.4 bindings for Calico and compatible transitive dependencies.
+[patch.crates-io]
+ash = { git = "https://github.com/ash-rs/ash", rev = "262b731dca440eba411f2abd70cbfc3c7edec0d2" }

@@ -7,3 +7,5 @@ These records preserve the reasoning behind agreed choices. See the
 | Number | Decision | Status |
 | --- | --- | --- |
 | 0001 | [Use Vulkan as the renderer's programming model](0001-use-vulkan.md) | Accepted |
+| 0002 | [Load KosmicKrisp directly on macOS](0002-load-kosmickrisp-directly.md) | Accepted |
+| 0003 | [Require Vulkan 1.4](0003-require-vulkan-1-4.md) | Accepted |
