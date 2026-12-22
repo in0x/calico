@@ -22,7 +22,7 @@ explains why we keep the system loader.
 
 ## Verification
 
-[Run Calico](../../README.md) and check for `driver "KosmicKrisp"`.
+Run the [smoke test](../../README.md) and check for `driver "KosmicKrisp"`.
 On the M1 Pro, the release build selected KosmicKrisp even when
 `vulkaninfo --summary` reported MoltenVK in the same environment.
 A missing driver library caused startup to fail with its expected path.

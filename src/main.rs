@@ -31,6 +31,12 @@ fn run() -> Result<(), ()> {
     let mut events = sdl
         .event_pump()
         .map_err(|e| eprintln!("Create event pump: {e}"))?;
+    if std::env::args_os().any(|arg| arg == "--smoke-test") {
+        sdl.event()
+            .map_err(|e| eprintln!("Initialize events: {e}"))?
+            .push_event(Event::Quit { timestamp: 0 })
+            .map_err(|e| eprintln!("Queue quit event: {e}"))?;
+    }
 
     'running: loop {
         for event in events.poll_iter() {

@@ -18,6 +18,12 @@ On macOS, check the [KosmicKrisp paths](docs/platforms/macos.md) before launchin
 cargo run --locked
 ```
 
-Press Escape or close the window to quit.
+Press Escape or close the window to quit. To check startup and shutdown in one
+run, use the smoke test. It opens the window and queues a quit event after
+Vulkan initialization.
+
+```sh
+cargo run --locked -- --smoke-test
+```
 
 See the [documentation index](docs/index.md) for technical guides and design decisions.
