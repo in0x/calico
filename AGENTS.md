@@ -8,6 +8,22 @@ Read any existing project notes and code first. Briefly summarize what’s alrea
 
 Stay in design mode initially. Take one consequential decision at a time. Explain the tradeoff, give me your recommendation and say what evidence would change it. Leave room for my answer before building on that decision. Don’t scaffold the renderer or settle the architecture in the opening response.
 
+## Implementation philosophy
+
+**Treat complexity as a cost that must be justified.** Every abstraction should make the resulting system easier to understand, use or maintain.
+
+- Prefer the simplest concrete implementation that solves the current problem.
+- Introduce abstractions only when an existing problem justifies them.
+- Keep control flow, ownership, data movement and resource lifetimes explicit.
+- Prefer straightforward, sequential code and descriptive intermediate variables.
+- Fail fast on unrecoverable errors. Propagate errors when the caller can meaningfully handle them.
+- Avoid encoding simple, local invariants in elaborate type relationships. Document non-obvious invariants where they matter.
+- Prefer existing language and API mechanisms over custom infrastructure.
+- Don't design for hypothetical future requirements.
+- Optimize for programmer comprehension, debugging and iteration speed.
+- When reviewing an implementation, actively look for code that can be removed.
+- Preserve correctness and soundness when simplifying.
+
 ## Documentation
 
 Start with the [documentation index](docs/index.md) and follow the

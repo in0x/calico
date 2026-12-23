@@ -19,17 +19,20 @@ choice. The steps below describe what happens today.
    one queue from the first matching family and enables the extension on the
    logical device. It hasn't created a swapchain yet.
 
+Calico skips unsuitable devices and queue families. If no candidate qualifies
+or a required initialization call fails, startup panics at the failure site.
+
 ## Ownership and shutdown
 
-In `run()`, the window is declared before the Vulkan context. Rust drops
+In `main()`, the window is declared before the Vulkan context. Rust drops
 locals in reverse declaration order, so the window and SDL's loader stay
 alive through Vulkan teardown. Each iteration polls pending SDL events
 without waiting for new input. The loop currently runs uncapped.
 
 On exit, the context destroys the logical device, surface and instance in that
 order. On macOS, it then releases the KosmicKrisp library.
-It also cleans up whichever objects exist if surface or device creation
-fails. No GPU work is submitted yet, so shutdown has no outstanding work to wait for.
+If surface or device creation panics, unwinding drops the partially
+initialized context. No GPU work is submitted yet, so shutdown has no outstanding work to wait for.
 
 ## Open feature questions
 

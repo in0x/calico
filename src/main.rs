@@ -2,17 +2,10 @@ mod vulkan;
 
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::Keycode;
-use std::process::ExitCode;
 
-fn main() -> ExitCode {
-    run().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
-}
-
-fn run() -> Result<(), ()> {
-    let sdl = sdl3::init().map_err(|e| eprintln!("Initialize SDL: {e}"))?;
-    let video = sdl
-        .video()
-        .map_err(|e| eprintln!("Initialize video: {e}"))?;
+fn main() {
+    let sdl = sdl3::init().expect("Failed to initialize SDL");
+    let video = sdl.video().expect("Failed to initialize SDL video");
 
     #[cfg(target_os = "macos")]
     sdl3::hint::set("SDL_VULKAN_LIBRARY", "/usr/local/lib/libvulkan.1.dylib");
@@ -24,18 +17,19 @@ fn run() -> Result<(), ()> {
         .high_pixel_density()
         .vulkan()
         .build()
-        .map_err(|e| eprintln!("Create window: {e}"))?;
-    // SAFETY: Locals drop in reverse declaration order, so Vulkan is torn
-    // down before the window releases SDL's Vulkan loader, even on early return.
-    let _vulkan = unsafe { vulkan::Vulkan::new(&window) }?;
+        .expect("Failed to create the SDL Vulkan window");
+
+    // SAFETY: Reverse declaration order keeps the window and SDL loader
+    // alive through Vulkan teardown, including during panic unwinding.
+    let _vulkan = unsafe { vulkan::Vulkan::new(&window) };
     let mut events = sdl
         .event_pump()
-        .map_err(|e| eprintln!("Create event pump: {e}"))?;
+        .expect("Failed to create the SDL event pump");
     if std::env::args_os().any(|arg| arg == "--smoke-test") {
         sdl.event()
-            .map_err(|e| eprintln!("Initialize events: {e}"))?
+            .expect("Failed to initialize SDL events")
             .push_event(Event::Quit { timestamp: 0 })
-            .map_err(|e| eprintln!("Queue quit event: {e}"))?;
+            .expect("Failed to queue the smoke-test quit event");
     }
 
     'running: loop {
@@ -54,5 +48,4 @@ fn run() -> Result<(), ()> {
             }
         }
     }
-    Ok(())
 }

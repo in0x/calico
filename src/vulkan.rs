@@ -20,46 +20,55 @@ pub struct Vulkan {
 impl Vulkan {
     /// # Safety
     /// Keep the window and its SDL Vulkan loader alive until this context is dropped.
-    pub unsafe fn new(window: &Window) -> Result<Self, ()> {
+    pub unsafe fn new(window: &Window) -> Self {
         let proc_addr = window
             .subsystem()
             .vulkan_get_proc_address_function()
-            .ok_or_else(|| eprintln!("SDL could not resolve vkGetInstanceProcAddr"))?;
+            .expect("SDL could not resolve vkGetInstanceProcAddr");
+
         // SDL and ash declare the same Vulkan ABI with different opaque handles.
-        let functions = ash::StaticFn::load_checked(|name| {
-            if name == c"vkGetInstanceProcAddr" {
-                proc_addr as *const _
-            } else {
-                std::ptr::null()
-            }
-        })
-        .map_err(|_| eprintln!("Missing Vulkan entry point"))?;
-        let entry = unsafe { ash::Entry::from_static_fn(functions) };
+        let functions = {
+            let load_fun = |name: &std::ffi::CStr| {
+                if name == c"vkGetInstanceProcAddr" {
+                    proc_addr as *const std::ffi::c_void
+                } else {
+                    std::ptr::null()
+                }
+            };
+            ash::StaticFn::load_checked(load_fun).expect("Missing Vulkan entry point")
+        };
+
         let names = window
             .vulkan_instance_extensions()
-            .map_err(|e| eprintln!("Query instance extensions: {e}"))?
+            .expect("Failed to query SDL Vulkan instance extensions")
             .into_iter()
-            .map(CString::new)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| eprintln!("Invalid SDL extension name"))?;
-        let extensions: Vec<_> = names.iter().map(|name| name.as_ptr()).collect();
+            .map(|name| CString::new(name).expect("SDL extension name contains a NUL byte"))
+            .collect::<Vec<_>>();
+        let mut extensions: Vec<_> = names.iter().map(|name| name.as_ptr()).collect();
         #[cfg(target_os = "macos")]
-        let extensions = {
-            let mut extensions = extensions;
-            extensions.push(ash::lunarg::direct_driver_loading::NAME.as_ptr());
-            extensions
-        };
+        extensions.push(ash::lunarg::direct_driver_loading::NAME.as_ptr());
+
         let app = vk::ApplicationInfo::default()
             .application_name(c"Calico")
             .api_version(API_VERSION);
         let info = vk::InstanceCreateInfo::default()
             .application_info(&app)
             .enabled_extension_names(&extensions);
+        let entry = unsafe { ash::Entry::from_static_fn(functions) };
+
         #[cfg(target_os = "macos")]
-        let (instance, driver) = create_macos_instance(&entry, info)?;
+        let (driver, get_proc) = {
+            let path = std::env::home_dir()
+                .expect("Cannot locate home directory")
+                .join("VulkanSDK/KosmicKrisp-1.4.370.0/lib/libvulkan_kosmickrisp.dylib");
+
+            load_kosmickrisp(&path)
+        };
+        #[cfg(target_os = "macos")]
+        let instance = create_macos_instance(&entry, info, get_proc);
         #[cfg(not(target_os = "macos"))]
-        let instance = unsafe { entry.create_instance(&info, None) }
-            .map_err(|e| eprintln!("vkCreateInstance: {e:?} ({})", e.as_raw()))?;
+        let instance = unsafe { entry.create_instance(&info, None) };
+        let instance = instance.expect("vkCreateInstance failed");
         let mut vulkan = Self {
             #[cfg(target_os = "macos")]
             _driver: driver,
@@ -70,16 +79,16 @@ impl Vulkan {
         };
         // SDL created the window using the same loader as the instance.
         let raw = unsafe { window.vulkan_create_surface(vulkan.instance.handle().as_raw() as _) }
-            .map_err(|e| eprintln!("Create Vulkan surface: {e}"))?;
+            .expect("Failed to create the SDL Vulkan surface");
         vulkan.surface = vk::SurfaceKHR::from_raw(raw as u64);
-        vulkan.device = Some(vulkan.create_device()?);
-        Ok(vulkan)
+        vulkan.device = Some(vulkan.create_device());
+        vulkan
     }
 
-    fn create_device(&self) -> Result<ash::Device, ()> {
+    fn create_device(&self) -> ash::Device {
         // All queried handles belong to this live instance and surface.
         for gpu in unsafe { self.instance.enumerate_physical_devices() }
-            .map_err(|e| eprintln!("vkEnumeratePhysicalDevices: {e:?} ({})", e.as_raw()))?
+            .expect("vkEnumeratePhysicalDevices failed")
         {
             let properties = unsafe { self.instance.get_physical_device_properties(gpu) };
             if properties.api_version < API_VERSION {
@@ -96,12 +105,7 @@ impl Vulkan {
                 continue;
             }
             let extensions = unsafe { self.instance.enumerate_device_extension_properties(gpu) }
-                .map_err(|e| {
-                    eprintln!(
-                        "vkEnumerateDeviceExtensionProperties: {e:?} ({})",
-                        e.as_raw()
-                    )
-                })?;
+                .expect("vkEnumerateDeviceExtensionProperties failed");
             if !extensions
                 .iter()
                 .any(|ext| ext.extension_name_as_c_str() == Ok(khr::swapchain::NAME))
@@ -119,12 +123,7 @@ impl Vulkan {
                         self.surfaces
                             .get_physical_device_surface_support(gpu, index, self.surface)
                     }
-                    .map_err(|e| {
-                        eprintln!(
-                            "vkGetPhysicalDeviceSurfaceSupportKHR: {e:?} ({})",
-                            e.as_raw()
-                        )
-                    })?
+                    .expect("vkGetPhysicalDeviceSurfaceSupportKHR failed")
                 {
                     continue;
                 }
@@ -139,20 +138,19 @@ impl Vulkan {
                 let name = properties.device_name_as_c_str().unwrap_or(c"<unknown>");
                 let driver = driver.driver_name_as_c_str().unwrap_or(c"<unknown>");
                 let device = unsafe { self.instance.create_device(gpu, &info, None) }
-                    .map_err(|e| eprintln!("vkCreateDevice: {e:?} ({})", e.as_raw()))?;
+                    .expect("vkCreateDevice failed");
                 eprintln!(
                     "Calico: {name:?}, driver {driver:?}, graphics/present queue family {index}"
                 );
-                return Ok(device);
+                return device;
             }
         }
         #[cfg(target_os = "macos")]
-        let message =
-            "Calico requires KosmicKrisp with Vulkan 1.4, swapchain and graphics/present support";
+        panic!(
+            "Calico requires KosmicKrisp with Vulkan 1.4, swapchain and graphics/present support"
+        );
         #[cfg(not(target_os = "macos"))]
-        let message = "No Vulkan 1.4 device with swapchain and graphics/present support";
-        eprintln!("{message}");
-        Err(())
+        panic!("No Vulkan 1.4 device with swapchain and graphics/present support");
     }
 }
 
@@ -160,33 +158,31 @@ impl Vulkan {
 fn create_macos_instance(
     entry: &ash::Entry,
     info: vk::InstanceCreateInfo<'_>,
-) -> Result<(ash::Instance, libloading::Library), ()> {
-    let path = std::env::home_dir()
-        .ok_or_else(|| eprintln!("Cannot locate home directory"))?
-        .join("VulkanSDK/KosmicKrisp-1.4.370.0/lib/libvulkan_kosmickrisp.dylib");
-
-    // Load the SDK driver by absolute path. Its ICD entry point has the
-    // vkGetInstanceProcAddr ABI and must remain callable until instance teardown.
-    let library = unsafe { libloading::Library::new(&path) }
-        .map_err(|e| eprintln!("Load KosmicKrisp at {}: {e}", path.display()))?;
-    let get_proc =
-        unsafe { library.get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0") }
-            .map_err(|e| eprintln!("Resolve vk_icdGetInstanceProcAddr: {e}"))?;
-    let drivers = [
-        vk::DirectDriverLoadingInfoLUNARG::default().pfn_get_instance_proc_addr(Some(*get_proc))
-    ];
+    get_proc: vk::PFN_vkGetInstanceProcAddr,
+) -> Result<ash::Instance, vk::Result> {
+    let drivers =
+        [vk::DirectDriverLoadingInfoLUNARG::default().pfn_get_instance_proc_addr(Some(get_proc))];
     let mut list = vk::DirectDriverLoadingListLUNARG::default()
         .mode(vk::DirectDriverLoadingModeLUNARG::EXCLUSIVE)
         .drivers(&drivers);
     // The list has a null pNext and both it and drivers live through this call.
-    let instance =
-        unsafe { entry.create_instance(&info.extend(&mut list), None) }.map_err(|e| {
-            eprintln!(
-                "vkCreateInstance with VK_LUNARG_direct_driver_loading: {e:?} ({})",
-                e.as_raw()
-            )
-        })?;
-    Ok((instance, library))
+    unsafe { entry.create_instance(&info.extend(&mut list), None) }
+}
+
+#[cfg(target_os = "macos")]
+fn load_kosmickrisp(
+    path: &std::path::Path,
+) -> (libloading::Library, vk::PFN_vkGetInstanceProcAddr) {
+    // The SDK driver's ICD entry point has the vkGetInstanceProcAddr ABI.
+    // The caller must keep the library loaded through instance destruction.
+    let library = unsafe { libloading::Library::new(path) }
+        .unwrap_or_else(|e| panic!("Failed to load KosmicKrisp at {}: {e}", path.display()));
+    let get_proc = unsafe {
+        *library
+            .get::<vk::PFN_vkGetInstanceProcAddr>(b"vk_icdGetInstanceProcAddr\0")
+            .expect("KosmicKrisp is missing vk_icdGetInstanceProcAddr")
+    };
+    (library, get_proc)
 }
 
 impl Drop for Vulkan {
