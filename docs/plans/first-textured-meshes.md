@@ -31,6 +31,19 @@ a topic when we agree on the design and record the reasoning below. The
 
 ## Checkpoints
 
+**Checkpoint 1 in progress on `first-textured-meshes`.** Continue on this
+feature branch in reviewable commits. We may squash them before merging.
+
+Calico creates the [swapchain and its image views](../../src/vulkan/swapchain.rs),
+rebuilds them on resize and destroys them on exit. The M1 Pro smoke test with KosmicKrisp
+and Vulkan validation reported three `B8G8R8A8_SRGB` images at 2560×1440
+and again at 1600×1200. No frames are submitted yet.
+
+**Next step.** Retain the graphics/present queue family index, retrieve the
+queue and check the features needed for the clear pass. Then implement
+frame submission and presentation below. Live minimize and restore still
+need verification.
+
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
    size per-image resources from the actual image count. Use
@@ -38,7 +51,8 @@ a topic when we agree on the design and record the reasoning below. The
    to reuse two frame slots and their [command pools](#command-buffer-reuse).
    Verify resize, minimize, restore and exit.
    - Coalesce pixel-size changes before recreating. While minimized or at
-     zero pixel extent, wait for SDL events. Recheck the extent on restore.
+     zero pixel extent, keep polling SDL events and skip rendering.
+     Recheck the extent on restore.
    - On out-of-date acquisition request recreation and skip the draw
      submission. Preserve timeline values for any work already submitted.
      On suboptimal acquisition finish the frame and request recreation.

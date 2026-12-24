@@ -1,9 +1,12 @@
+mod swapchain;
+
 use ash::{
     khr,
     vk::{self, Handle, TaggedStructure},
 };
 use sdl3::video::Window;
 use std::ffi::CString;
+use swapchain::Swapchain;
 
 const API_VERSION: u32 = vk::API_VERSION_1_4;
 
@@ -14,7 +17,13 @@ pub struct Vulkan {
     instance: ash::Instance,
     surfaces: khr::surface::Instance,
     surface: vk::SurfaceKHR,
-    device: Option<ash::Device>,
+    graphics: Option<GraphicsDevice>,
+}
+
+struct GraphicsDevice {
+    gpu: vk::PhysicalDevice,
+    device: ash::Device,
+    swapchain: Swapchain,
 }
 
 impl Vulkan {
@@ -75,17 +84,30 @@ impl Vulkan {
             surfaces: khr::surface::Instance::load(&entry, &instance),
             instance,
             surface: vk::SurfaceKHR::null(),
-            device: None,
+            graphics: None,
         };
         // SDL created the window using the same loader as the instance.
         let raw = unsafe { window.vulkan_create_surface(vulkan.instance.handle().as_raw() as _) }
             .expect("Failed to create the SDL Vulkan surface");
         vulkan.surface = vk::SurfaceKHR::from_raw(raw as u64);
-        vulkan.device = Some(vulkan.create_device());
+        vulkan.graphics = Some(vulkan.create_device());
         vulkan
     }
 
-    fn create_device(&self) -> ash::Device {
+    /// Returns false if the surface has no drawable area yet.
+    pub fn recreate_swapchain(&mut self, size: (u32, u32), preferred_image_count: u32) -> bool {
+        let graphics = self.graphics.as_mut().unwrap();
+        graphics.swapchain.recreate(
+            &graphics.device,
+            graphics.gpu,
+            &self.surfaces,
+            self.surface,
+            size,
+            preferred_image_count,
+        )
+    }
+
+    fn create_device(&self) -> GraphicsDevice {
         // All queried handles belong to this live instance and surface.
         for gpu in unsafe { self.instance.enumerate_physical_devices() }
             .expect("vkEnumeratePhysicalDevices failed")
@@ -139,10 +161,15 @@ impl Vulkan {
                 let driver = driver.driver_name_as_c_str().unwrap_or(c"<unknown>");
                 let device = unsafe { self.instance.create_device(gpu, &info, None) }
                     .expect("vkCreateDevice failed");
-                eprintln!(
-                    "Calico: {name:?}, driver {driver:?}, graphics/present queue family {index}"
+                let graphics = GraphicsDevice {
+                    gpu,
+                    swapchain: Swapchain::new(&self.instance, &device),
+                    device,
+                };
+                println!(
+                    "Using {name:?} with driver {driver:?} and queue family {index} for graphics and presentation"
                 );
-                return device;
+                return graphics;
             }
         }
         #[cfg(target_os = "macos")]
@@ -185,14 +212,19 @@ fn load_kosmickrisp(
     (library, get_proc)
 }
 
+impl Drop for GraphicsDevice {
+    fn drop(&mut self) {
+        self.swapchain.destroy(&self.device);
+        unsafe { self.device.destroy_device(None) };
+    }
+}
+
 impl Drop for Vulkan {
     fn drop(&mut self) {
         // No work is submitted yet. Tear down in reverse order, including
         // partial initialization if surface or device creation failed.
         unsafe {
-            if let Some(device) = &self.device {
-                device.destroy_device(None);
-            }
+            drop(self.graphics.take());
             if self.surface != vk::SurfaceKHR::null() {
                 self.surfaces.destroy_surface(self.surface, None);
             }
