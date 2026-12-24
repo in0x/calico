@@ -24,6 +24,14 @@ Stay in design mode initially. Take one consequential decision at a time. Explai
 - When reviewing an implementation, actively look for code that can be removed.
 - Preserve correctness and soundness when simplifying.
 
+## Implementation and review discipline
+
+- Read comparable code before editing. Follow established conventions for naming, control flow, errors, logging and ownership. A single occurrence may be incidental. Where no convention exists, use ordinary Rust idioms for local decisions.
+- Make routine implementation choices independently. Discuss consequential decisions with me before setting a project-wide precedent, including logging formats, configuration mechanisms, dependencies and architectural boundaries. Explain the tradeoff and recommend an approach.
+- Treat questions about code as requests for reasoning. Defend choices that hold up. When you change your mind, explain what you overlooked or what new evidence changed the decision.
+- Before presenting any implementation for my review, run the relevant checks and inspect the complete change yourself. Then spawn a fresh, read-only review sub-agent with a clean conversation context. Give it the [review brief](docs/development/code-review.md), the requested scope, agreed constraints and the changes to inspect, including new files. Keep your own conclusions out of the handoff.
+- Evaluate each finding against the code and our decisions. Fix confirmed issues within scope, rerun affected checks and have substantive revisions reviewed again. Surface unresolved tradeoffs and verification gaps. If independent review is unavailable, say so and describe what you checked yourself.
+
 ## Documentation
 
 Start with the [documentation index](docs/index.md) and follow the
