@@ -17,6 +17,10 @@ both graphics and presentation to the window surface. This lets swapchain
 images use exclusive sharing without queue family ownership transfers.
 On macOS, Calico requires [KosmicKrisp](../platforms/macos.md).
 
+Device creation checks and enables dynamic rendering for the clear pass,
+synchronization2 for barriers and queue submission, and timeline semaphores
+for tracking frame slot reuse.
+
 Check optional features and limits against each workload. An API version
 alone cannot establish that a driver supports a particular bindless layout.
 Verify the layout with a small rendering test on the target hardware.

@@ -23,6 +23,8 @@ pub struct Vulkan {
 struct GraphicsDevice {
     gpu: vk::PhysicalDevice,
     device: ash::Device,
+    queue_family_index: u32,
+    queue: vk::Queue,
     swapchain: Swapchain,
 }
 
@@ -134,6 +136,22 @@ impl Vulkan {
             {
                 continue;
             }
+            let mut supported12 = vk::PhysicalDeviceVulkan12Features::default();
+            let mut supported13 = vk::PhysicalDeviceVulkan13Features::default();
+            unsafe {
+                let mut features = vk::PhysicalDeviceFeatures2::default()
+                    .extend(&mut supported12)
+                    .extend(&mut supported13);
+                self.instance
+                    .get_physical_device_features2(gpu, &mut features);
+            }
+            if supported12.timeline_semaphore == vk::FALSE
+                || supported13.synchronization2 == vk::FALSE
+                || supported13.dynamic_rendering == vk::FALSE
+            {
+                continue;
+            }
+
             let families = unsafe {
                 self.instance
                     .get_physical_device_queue_family_properties(gpu)
@@ -159,25 +177,44 @@ impl Vulkan {
                     .enabled_extension_names(&extensions);
                 let name = properties.device_name_as_c_str().unwrap_or(c"<unknown>");
                 let driver = driver.driver_name_as_c_str().unwrap_or(c"<unknown>");
-                let device = unsafe { self.instance.create_device(gpu, &info, None) }
-                    .expect("vkCreateDevice failed");
+                // A fresh chain avoids enabling unrelated features from the query.
+                let mut enabled12 =
+                    vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
+                let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
+                    .synchronization2(true)
+                    .dynamic_rendering(true);
+                let device = unsafe {
+                    let info = info.extend(&mut enabled12).extend(&mut enabled13);
+                    self.instance.create_device(gpu, &info, None)
+                }
+                .expect("vkCreateDevice failed");
                 let graphics = GraphicsDevice {
                     gpu,
+                    queue_family_index: index,
+                    queue: unsafe { device.get_device_queue(index, 0) },
                     swapchain: Swapchain::new(&self.instance, &device),
                     device,
                 };
+                assert_ne!(
+                    graphics.queue,
+                    vk::Queue::null(),
+                    "vkGetDeviceQueue returned a null graphics queue"
+                );
                 println!(
-                    "Using {name:?} with driver {driver:?} and queue family {index} for graphics and presentation"
+                    "Using {name:?} with driver {driver:?} and queue family {} for graphics and presentation",
+                    graphics.queue_family_index
                 );
                 return graphics;
             }
         }
         #[cfg(target_os = "macos")]
-        panic!(
-            "Calico requires KosmicKrisp with Vulkan 1.4, swapchain and graphics/present support"
-        );
+        let driver = "KosmicKrisp";
         #[cfg(not(target_os = "macos"))]
-        panic!("No Vulkan 1.4 device with swapchain and graphics/present support");
+        let driver = "a Vulkan driver";
+        panic!(
+            "Calico requires {driver} with Vulkan 1.4, swapchain, graphics/present support, \
+             timeline semaphores, synchronization2 and dynamic rendering"
+        );
     }
 }
 

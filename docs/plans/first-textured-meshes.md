@@ -39,10 +39,14 @@ rebuilds them on resize and destroys them on exit. The M1 Pro smoke test with Ko
 and Vulkan validation reported three `B8G8R8A8_SRGB` images at 2560×1440
 and again at 1600×1200. No frames are submitted yet.
 
-**Next step.** Retain the graphics/present queue family index, retrieve the
-queue and check the features needed for the clear pass. Then implement
-frame submission and presentation below. Live minimize and restore still
-need verification.
+Calico retains the graphics/present queue and its family index. On the M1 Pro,
+a Vulkan API trace confirmed that KosmicKrisp reported support for the
+[clear pass features](../architecture/vulkan.md#device-baseline) and that
+Calico enabled them at device creation. Queue 0 came from family 0.
+
+**Next step.** Create the two frame slots and per-image presentation
+semaphores, then record, submit and present the clear. Verify slot reuse
+across multiple frames, resize, live minimize and restore, and shutdown.
 
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
