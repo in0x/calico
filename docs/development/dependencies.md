@@ -1,33 +1,19 @@
 # Build dependencies
 
-[Cargo.toml](../../Cargo.toml) selects the dependencies and [Cargo.lock](../../Cargo.lock)
-records the resolved versions. See [Build and run](../../README.md) for prerequisites.
-
 ## Vulkan bindings
 
-We patch `ash` 0.38 to [revision 262b731](https://github.com/ash-rs/ash/commit/262b731dca440eba411f2abd70cbfc3c7edec0d2)
-for Vulkan 1.4 bindings (`0.38.0+1.4.352`). The patch also applies to compatible
-transitive dependencies. The bindings match the
-[API version Calico requests at startup](../architecture/vulkan.md).
-
-The default `loaded` feature supports runtime loading. Calico uses SDL's
-`vkGetInstanceProcAddr` to initialize ash so both use the same loader.
+The [Cargo patch](../../Cargo.toml) gives Calico and compatible dependencies
+the same [Vulkan 1.4](../architecture/vulkan.md) bindings. Before removing
+the patch, check that the released ash version exposes the required APIs
+and that crates exchanging Vulkan handles resolve to the same ash version.
 
 ## SDL3
 
-We enable `build-from-source-static` on `sdl3` 0.23.0. Cargo builds SDL 3.4.22
-through `sdl3-sys` and CMake and links it statically. This saves developers a
-separate SDL installation at the cost of a native build.
+Building SDL3 statically adds a native build step but saves developers a
+separate SDL installation.
 
-## When upgrading SDL3 or ash
-
-We leave `sdl3/ash` disabled. Its `sdl3-sys` alias expects
-`vk::AllocationCallbacks<'static>`, but our pinned ash defines that type
-without a lifetime parameter. Recheck the alias when updating either dependency.
-Until the types agree, keep Vulkan handle conversions at the
-[SDL boundary](../../src/vulkan.rs).
-
-## macOS driver library
-
-Calico uses `libloading` on macOS to open the [KosmicKrisp dylib](../platforms/macos.md)
-and resolve its Vulkan driver entry point.
+Keep `sdl3/ash` disabled until its types match the pinned ash revision.
+The `sdl3-sys` alias expects `vk::AllocationCallbacks<'static>`, while ash
+defines that type without a lifetime parameter. Recheck the alias when
+upgrading either dependency. Until then, keep Vulkan handle conversions
+at the [SDL boundary](../../src/vulkan.rs).

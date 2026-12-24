@@ -9,14 +9,15 @@ Use `index.md` for documentation indexes and reserve `README.md` for the reposit
 | When a reader needs to know… | Put it here |
 | --- | --- |
 | What Calico does and how to run it | [Root README](../README.md) |
-| How the implementation works today and why | A focused page under `architecture/`, `development/` or `platforms/` |
+| Which principles and constraints guide implementation | A focused page under `architecture/`, `development/` or `platforms/` |
 | What we intend to build and why | An [active plan](index.md#active-plans) under `plans/` |
 | Why a local operation is safe or a particular order matters | A comment beside the code |
 
-Prefer clear names and types. Skip comments that repeat the code and pages
-that merely inventory functions. For example, explain the lifetime of the
-window across Vulkan startup and teardown in the architecture guide. Explain
-why a raw pointer remains valid beside the unsafe call.
+Use guides for high-level principles, decisions that affect multiple parts
+of the system and reasoning that is hard to infer from the code. Skip
+walkthroughs of control flow and lists of settings readers can see in the
+source. For example, explain why graphics and presentation share a queue
+family in the guide. Keep the reason for a local drop order beside the code.
 
 ## When making a change
 

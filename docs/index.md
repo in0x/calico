@@ -2,7 +2,7 @@
 
 ## Architecture
 
-- [Vulkan initialization](architecture/vulkan.md) — device selection, ownership and teardown.
+- [Vulkan renderer](architecture/vulkan.md) — design principles and device requirements.
 
 ## Active plans
 
