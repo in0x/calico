@@ -16,9 +16,15 @@ to the loader through [VK_LUNARG_direct_driver_loading](https://docs.vulkan.org/
 Exclusive mode restricts this instance to KosmicKrisp. Calico also verifies
 the driver ID during [device selection](../architecture/vulkan.md).
 
-No KosmicKrisp manifest or shell configuration is required. The
-[direct loading decision](../decisions/0002-load-kosmickrisp-directly.md)
-explains why we keep the system loader.
+This keeps driver selection local to Calico across Cargo, debugger and
+direct launches. A shell override is easy to omit, and restarting the process
+with a modified environment complicates debugging. SDL and ash share the
+system loader, preserving access to validation layers. Other applications
+keep their default driver.
+
+No KosmicKrisp manifest is required. Startup fails if the loader lacks the
+extension or the driver library or entry point is unavailable. Calico keeps
+the library loaded through instance destruction.
 
 ## Verification
 

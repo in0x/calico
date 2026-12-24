@@ -1,7 +1,17 @@
 # Vulkan initialization
 
-[Why Calico uses Vulkan](../decisions/0001-use-vulkan.md) explains the design
-choice. The steps below describe what happens today.
+Calico uses Vulkan through ash in Rust. Learning modern Vulkan is one of
+the goals of the engine. We manage memory, object lifetimes and synchronization
+directly so we can trace what the CPU writes, what the GPU reads and when
+resources can be reused. Introduce Vulkan-specific abstractions as concrete
+examples reveal repeated work.
+
+KosmicKrisp reported Vulkan 1.4.370 on the M1 Pro. A single Vulkan 1.4
+baseline lets us use modern core APIs and excludes older devices even if
+they support the bindless features we want. Revisit the baseline if a
+shipping target requires an older version. If a target appears unable to
+support an essential workload, reproduce the limitation with a small hardware
+test before reconsidering Vulkan.
 
 ## From window to device
 
@@ -11,7 +21,7 @@ choice. The steps below describe what happens today.
    required instance extensions from SDL. This keeps ash and SDL on the same
    loader when SDL creates the surface for the new instance. On macOS, Calico
    selects [KosmicKrisp](../platforms/macos.md) during instance creation.
-3. Calico requests [Vulkan 1.4](../decisions/0003-require-vulkan-1-4.md) and
+3. Calico requests Vulkan 1.4 and
    checks physical devices in enumeration order, skipping devices below 1.4.
    On macOS, the driver ID must be `MESA_KOSMICKRISP`.
 4. The device must support `VK_KHR_swapchain` and have one queue family that
@@ -34,9 +44,9 @@ order. On macOS, it then releases the KosmicKrisp library.
 If surface or device creation panics, unwinding drops the partially
 initialized context. No GPU work is submitted yet, so shutdown has no outstanding work to wait for.
 
-## Open feature questions
+## Feature coverage
 
-Successful startup establishes only the requirements above. Before adopting
-bindless access, check buffer device addresses, non-uniform indexing for each
-resource type in use, descriptor limits and the update rules streaming requires
-on the target drivers. Descriptor heaps and shader objects remain separate decisions.
+Startup verifies the API version and queue and extension requirements above.
+Device creation does not yet enable the features for vertex pulling, bindless
+textures or timeline semaphores. Query the individual features and limits on
+each target driver as those paths are implemented.

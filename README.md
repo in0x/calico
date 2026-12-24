@@ -26,4 +26,4 @@ Vulkan initialization.
 cargo run --locked -- --smoke-test
 ```
 
-See the [documentation index](docs/index.md) for technical guides and design decisions.
+See the [documentation index](docs/index.md) for technical guides and active plans.

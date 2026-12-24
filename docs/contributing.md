@@ -9,8 +9,8 @@ Use `index.md` for documentation indexes and reserve `README.md` for the reposit
 | When a reader needs to know… | Put it here |
 | --- | --- |
 | What Calico does and how to run it | [Root README](../README.md) |
-| How several pieces work together today | A focused page under `architecture/`, `development/` or `platforms/` |
-| Why we committed to a consequential choice | A [decision record](decisions/index.md) |
+| How the implementation works today and why | A focused page under `architecture/`, `development/` or `platforms/` |
+| What we intend to build and why | An [active plan](index.md#active-plans) under `plans/` |
 | Why a local operation is safe or a particular order matters | A comment beside the code |
 
 Prefer clear names and types. Skip comments that repeat the code and pages
@@ -26,30 +26,28 @@ why a raw pointer remains valid beside the unsafe call.
   index and check that relative links still work after moves.
 - Label proposals, experiments and unverified assumptions. For driver claims,
   distinguish what the source exposes from what ran on a particular GPU and driver.
-- Keep temporary task lists and implementation plans out of the guide. Preserve
-  lasting constraints or evidence where they'll inform future work.
 
-## When to record a decision
+## Working with plans
 
-Write an architecture decision record (ADR) once a choice is agreed and losing
-its rationale would be costly. Choosing a renderer programming model qualifies.
-A temporary dependency mismatch belongs in [build notes](development/dependencies.md)
-with the condition for rechecking it.
+Before implementing a feature, check in a plan under `docs/plans/` and link it
+under [Active plans](index.md#active-plans). Choose a scope and structure that
+fit the work. A goal, the tradeoffs we discussed, open questions and a way to
+verify the result are useful starting points.
 
-Use the next four-digit number and a short descriptive slug, such as
-`0001-use-vulkan.md`. Add the number, linked title and status to the
-[decision index](decisions/index.md). Follow the [first record](decisions/0001-use-vulkan.md)
-as an example.
+Update the plan as we learn. Distinguish agreed design choices from open
+questions and completed implementation. If an experiment changes the design,
+record what changed our minds.
 
-- **Title and status** — name the choice and mark it **Accepted**.
-- **Context** — describe the problem and constraints at the time.
-- **Decision** — state what we agreed to.
-- **Alternatives considered** — include only options actually discussed. Omit
-  this section when there's no history to preserve.
-- **Consequences** — explain what the choice enables and what it costs.
-- **Revisit if** — identify evidence or changed constraints that would justify reconsideration.
+Once the implementation works, explain any lasting architectural choices,
+constraints and evidence in the relevant guide. Create a page only when the
+subject warrants one. Local reasoning can stay beside the code.
 
-Preserve accepted reasoning. When a new decision replaces an old one, link
-back to the old record from the new one. Mark the old record **Superseded**
-and link to its replacement in both the record and the index. Update the
-living guide to describe the behavior as it changes.
+When work finishes or stops, remove the active link and move the plan to
+`docs/plans/archive/` by default. Fix relative links after the move. Put this
+notice directly below the title so readers arriving through search see it too.
+
+> **Archived plan.** This is a historical record. It may differ from the
+> implementation. Consult the current guides and code
+> for current behavior. Checklists here are inactive.
+
+Link to the relevant current guide from the archived plan when one exists.

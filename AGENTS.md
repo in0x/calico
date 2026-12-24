@@ -31,7 +31,8 @@ Start with the [documentation index](docs/index.md) and follow the
 
 - Keep the [root README](README.md) focused on orientation and running Calico.
 - Update affected guides and indexes in the same change. Link to the authoritative page instead of duplicating details.
-- Record agreed architectural choices in the [decision index](docs/decisions/index.md) and a short decision record when the rationale would be costly to lose. Supersede old records with links. Keep proposals and temporary plans separate from accepted decisions.
+- Check in a plan before implementation. Keep design choices and open questions together in the active plan linked from the documentation index.
+- Treat the code and current guides as authoritative for implemented behavior. Consult `docs/plans/archive/` only for historical reasoning. Never resume work from an archived checklist.
 - Prefer self-documenting code. Explain non-obvious safety requirements, invariants and reasoning near the code.
 
 ## Design principles to explore
