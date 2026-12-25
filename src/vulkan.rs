@@ -1,4 +1,8 @@
+mod frame;
 mod swapchain;
+
+use frame::FrameSlot;
+pub use swapchain::{AcquireError, PresentResult, PresentationFrame};
 
 use ash::{
     khr,
@@ -9,9 +13,10 @@ use std::ffi::CString;
 use swapchain::Swapchain;
 
 const API_VERSION: u32 = vk::API_VERSION_1_4;
+const FRAMES_IN_FLIGHT: usize = 2;
 
 pub struct Vulkan {
-    // Only drop driver lib after the Vulkan instance is destroyed.
+    // Keep the driver loaded through instance destruction.
     #[cfg(target_os = "macos")]
     _driver: libloading::Library,
     instance: ash::Instance,
@@ -24,8 +29,16 @@ struct GraphicsDevice {
     gpu: vk::PhysicalDevice,
     device: ash::Device,
     queue_family_index: u32,
-    queue: vk::Queue,
+    queue: GraphicsQueue,
     swapchain: Swapchain,
+    slots: [FrameSlot; FRAMES_IN_FLIGHT],
+    next_slot: usize,
+}
+
+pub struct GraphicsQueue {
+    handle: vk::Queue,
+    timeline: vk::Semaphore,
+    last_submission: u64,
 }
 
 impl Vulkan {
@@ -188,18 +201,25 @@ impl Vulkan {
                     self.instance.create_device(gpu, &info, None)
                 }
                 .expect("vkCreateDevice failed");
-                let graphics = GraphicsDevice {
+                let mut graphics = GraphicsDevice {
                     gpu,
                     queue_family_index: index,
-                    queue: unsafe { device.get_device_queue(index, 0) },
+                    queue: GraphicsQueue {
+                        handle: unsafe { device.get_device_queue(index, 0) },
+                        timeline: vk::Semaphore::null(),
+                        last_submission: 0,
+                    },
                     swapchain: Swapchain::new(&self.instance, &device),
                     device,
+                    slots: Default::default(),
+                    next_slot: 0,
                 };
                 assert_ne!(
-                    graphics.queue,
+                    graphics.queue.handle,
                     vk::Queue::null(),
                     "vkGetDeviceQueue returned a null graphics queue"
                 );
+                graphics.create_frame_resources();
                 println!(
                     "Using {name:?} with driver {driver:?} and queue family {} for graphics and presentation",
                     graphics.queue_family_index
@@ -251,15 +271,21 @@ fn load_kosmickrisp(
 
 impl Drop for GraphicsDevice {
     fn drop(&mut self) {
+        // Device loss also ends pending work. Other failures leave resource
+        // lifetimes unknown, so we cannot safely continue teardown.
+        match unsafe { self.device.device_wait_idle() } {
+            Ok(()) | Err(vk::Result::ERROR_DEVICE_LOST) => {}
+            Err(error) => panic!("vkDeviceWaitIdle failed during shutdown: {error:?}"),
+        }
         self.swapchain.destroy(&self.device);
+        self.destroy_frame_resources();
         unsafe { self.device.destroy_device(None) };
     }
 }
 
 impl Drop for Vulkan {
     fn drop(&mut self) {
-        // No work is submitted yet. Tear down in reverse order, including
-        // partial initialization if surface or device creation failed.
+        // Also handle partial initialization if surface or device creation failed.
         unsafe {
             drop(self.graphics.take());
             if self.surface != vk::SurfaceKHR::null() {

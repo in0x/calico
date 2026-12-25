@@ -24,3 +24,37 @@ for tracking frame slot reuse.
 Check optional features and limits against each workload. An API version
 alone cannot establish that a driver supports a particular bindless layout.
 Verify the layout with a small rendering test on the target hardware.
+
+## Frame lifetime
+
+A frame slot supplies reusable command buffers. The caller can record
+and submit work through the graphics queue before acquiring an image.
+Each successful submission advances the queue timeline and records the
+slot's last use. Reuse waits for that value even if acquisition was skipped.
+
+Call `wait_for_frame_slot` before polling input so time spent waiting for
+the GPU does not age the input sample. Only a successful wait clears the
+slot's last use. `begin_frame` checks this before resetting the pool.
+
+A `PresentationFrame` borrows the swapchain and identifies the acquired
+image and its synchronization handles. It leaves the slot and queue free
+for further recording and submission. Presenting consumes it.
+
+Each slot owns an acquisition semaphore. Each swapchain image owns a
+render-finished semaphore because graphics completion alone cannot prove
+that presentation consumed its wait. Waiting for reacquisition of the
+same image orders the next signal after that wait.
+
+## Diagnosing GPU stalls
+
+A frame slot wait reports elapsed time, slot index, required graphics
+timeline value, completed value and latest submission after each one-second
+timeout. The first timeout establishes a baseline. Each observed advance
+restarts the timer. All builds panic if the timeline stays below the required
+value without advancing for five seconds. Normal
+unwinding preserves panic diagnostics but may block in `vkDeviceWaitIdle`
+during teardown if the GPU is still stalled.
+
+This detects a stalled timeline only when the driver returns control.
+It cannot interrupt a blocked driver call, including device idle during
+resize or shutdown.

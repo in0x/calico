@@ -31,22 +31,20 @@ a topic when we agree on the design and record the reasoning below. The
 
 ## Checkpoints
 
-**Checkpoint 1 in progress on `first-textured-meshes`.** Continue on this
-feature branch in reviewable commits. We may squash them before merging.
+**Checkpoint 1 implemented on `first-textured-meshes`.** Continue on this
+feature branch in reviewable increments. We may squash commits before merging.
 
-Calico creates the [swapchain and its image views](../../src/vulkan/swapchain.rs),
-rebuilds them on resize and destroys them on exit. The M1 Pro smoke test with KosmicKrisp
-and Vulkan validation reported three `B8G8R8A8_SRGB` images at 2560×1440
-and again at 1600×1200. No frames are submitted yet.
+The [clear pass](../../src/clear.rs) runs on the M1 Pro with KosmicKrisp.
+The [smoke test](../../README.md#build-and-run) presented four frames at
+2560×1440, four at 1600×1200 and four more after minimize and restore.
+Vulkan validation reported no errors with either image count preference.
+Both produced three `B8G8R8A8_SRGB` images. An API trace showed ten timeline
+waits across twelve submissions. Captures from all three stages showed a
+uniform blue clear. These runs did not exercise out-of-date or suboptimal
+results or resolve the [presentation completion risk](#swapchain-teardown).
 
-Calico retains the graphics/present queue and its family index. On the M1 Pro,
-a Vulkan API trace confirmed that KosmicKrisp reported support for the
-[clear pass features](../architecture/vulkan.md#device-baseline) and that
-Calico enabled them at device creation. Queue 0 came from family 0.
-
-**Next step.** Create the two frame slots and per-image presentation
-semaphores, then record, submit and present the clear. Verify slot reuse
-across multiple frames, resize, live minimize and restore, and shutdown.
+**Next step.** For checkpoint 2, verify the [Rust Slang bindings](#shader-toolchain)
+by compiling the triangle shaders and checking SPIR-V and diagnostics.
 
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
@@ -105,6 +103,11 @@ Reuse a slot or reclaim a resource when the timeline covers its last use.
 Once all recorded uses have been submitted or discarded, retiring against
 the latest submission is conservative.
 
+[Wait for slot reuse](../architecture/vulkan.md#diagnosing-gpu-stalls)
+before polling input. A timeout alone never permits pool reset. A temporary
+M1 Pro test with host signals resumed after a delayed timeline advance.
+With no signals, both debug and release builds reported the stall and panicked.
+
 This avoids resetting a frame fence before a skipped submission.
 [Uploads](#upload-submission) have a separate timeline. Track last use
 on the relevant timeline and never compare values across timelines.
@@ -120,6 +123,17 @@ batches. Track the latest successful submission using the slot. Before
 reusing the slot, wait for that [timeline value](#submission-completion)
 and reset the whole pool. This lets us reclaim all recording storage in
 one step, at the cost of keeping early buffers until the last batch finishes.
+
+The [caller](../../src/main.rs) controls command buffer recording and
+submission independently of presentation. Wait on acquisition in
+the first batch that uses the image and signal render completion in the
+batch that prepares it for presentation.
+
+A temporary M1 Pro test submitted an empty command buffer before acquisition
+on each of 15 iterations and skipped acquisition on three. The trace showed
+27 submissions and 12 presentations. Both pools alternated and each reuse
+waited for the slot's last successful submission, including the three
+iterations with no presentation. The normal clear uses one submission.
 
 Keep pass order and submission points explicit while the sequence is easy
 to follow. Revisit a frame graph if dependencies become hard to manage.

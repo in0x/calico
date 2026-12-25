@@ -1,9 +1,40 @@
+use super::{FrameSlot, GraphicsQueue};
 use ash::{khr, vk};
 
-pub(super) struct Swapchain {
+pub struct Swapchain {
     loader: khr::swapchain::Device,
     handle: vk::SwapchainKHR,
-    views: Vec<vk::ImageView>,
+    extent: vk::Extent2D,
+    images: Vec<SwapchainImage>,
+}
+
+#[derive(Default)]
+pub struct SwapchainImage {
+    pub image: vk::Image,
+    pub view: vk::ImageView,
+    pub render_finished: vk::Semaphore,
+}
+
+pub enum AcquireError {
+    OutOfDate,
+    Timeout,
+}
+
+#[must_use]
+pub struct PresentationFrame<'a> {
+    pub target: &'a SwapchainImage,
+    pub extent: vk::Extent2D,
+    pub acquired: vk::Semaphore,
+    swapchain: &'a Swapchain,
+    index: u32,
+    suboptimal: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+#[must_use]
+pub enum PresentResult {
+    Presented { recreate: bool },
+    OutOfDate,
 }
 
 impl Swapchain {
@@ -11,7 +42,8 @@ impl Swapchain {
         Self {
             loader: khr::swapchain::Device::load(instance, device),
             handle: vk::SwapchainKHR::null(),
-            views: Vec::new(),
+            extent: vk::Extent2D::default(),
+            images: Vec::new(),
         }
     }
 
@@ -73,7 +105,11 @@ impl Swapchain {
             .present_mode(vk::PresentModeKHR::FIFO)
             .clipped(true);
 
-        self.destroy(device);
+        if self.handle != vk::SwapchainKHR::null() {
+            unsafe { device.device_wait_idle() }.expect("vkDeviceWaitIdle failed on resize");
+            self.destroy(device);
+        }
+        self.extent = extent;
         self.handle = unsafe { self.loader.create_swapchain(&info, None) }
             .expect("vkCreateSwapchainKHR failed");
         let images = unsafe { self.loader.get_swapchain_images(self.handle) }
@@ -89,33 +125,103 @@ impl Swapchain {
                         .level_count(1)
                         .layer_count(1),
                 );
-            // Track each view immediately so unwinding can clean up a partial set.
-            self.views.push(
-                unsafe { device.create_image_view(&view, None) }
-                    .expect("vkCreateImageView failed for swapchain image"),
-            );
+            // Track partial creation so teardown can release either handle.
+            self.images.push(SwapchainImage {
+                image,
+                ..Default::default()
+            });
+            let entry = self.images.last_mut().unwrap();
+            entry.view = unsafe { device.create_image_view(&view, None) }
+                .expect("vkCreateImageView failed for swapchain image");
+            entry.render_finished =
+                unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) }
+                    .expect("Failed to create render-finished semaphore");
         }
         println!(
             "Created {}x{} swapchain with format {:?} and {} images (preferred {preferred_image_count})",
             extent.width,
             extent.height,
             format.format,
-            self.views.len()
+            self.images.len()
         );
         true
     }
 
+    /// # Safety
+    /// Use a slot from this device whose previous acquisition wait has
+    /// completed. After successful acquisition, even if suboptimal, submit
+    /// the semaphore wait through this slot so wait_for_frame_slot covers it.
+    pub unsafe fn acquire(&self, slot: &FrameSlot) -> Result<PresentationFrame<'_>, AcquireError> {
+        if self.handle == vk::SwapchainKHR::null() {
+            return Err(AcquireError::OutOfDate);
+        }
+        // A surface may stop making progress. Return to SDL periodically.
+        let acquired = unsafe {
+            self.loader.acquire_next_image(
+                self.handle,
+                100_000_000,
+                slot.acquired,
+                vk::Fence::null(),
+            )
+        };
+        let (index, suboptimal) = match acquired {
+            Ok(result) => result,
+            Err(vk::Result::TIMEOUT) => return Err(AcquireError::Timeout),
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Err(AcquireError::OutOfDate),
+            Err(error) => panic!("vkAcquireNextImageKHR failed: {error:?}"),
+        };
+        Ok(PresentationFrame {
+            target: &self.images[index as usize],
+            extent: self.extent,
+            acquired: slot.acquired,
+            swapchain: self,
+            index,
+            suboptimal,
+        })
+    }
+
     pub(super) fn destroy(&mut self, device: &ash::Device) {
-        // No submissions yet. The swapchain owns its images, but we own their views.
+        // The caller waits for idle. The swapchain owns the images.
         unsafe {
-            for view in self.views.drain(..) {
-                device.destroy_image_view(view, None);
+            for entry in self.images.drain(..) {
+                device.destroy_semaphore(entry.render_finished, None);
+                device.destroy_image_view(entry.view, None);
             }
             if self.handle != vk::SwapchainKHR::null() {
                 self.loader.destroy_swapchain(self.handle, None);
                 self.handle = vk::SwapchainKHR::null();
             }
         }
+    }
+}
+
+impl PresentationFrame<'_> {
+    /// # Safety
+    /// Use the graphics/present queue for this swapchain. The image must
+    /// transition to PRESENT_SRC_KHR before its submitted render_finished signal.
+    pub unsafe fn present(self, queue: &mut GraphicsQueue) -> PresentResult {
+        let finished = [self.target.render_finished];
+        let handles = [self.swapchain.handle];
+        let indices = [self.index];
+        let present = vk::PresentInfoKHR::default()
+            .wait_semaphores(&finished)
+            .swapchains(&handles)
+            .image_indices(&indices);
+        let result = unsafe { self.swapchain.loader.queue_present(queue.handle, &present) };
+        presentation_result(self.suboptimal, result)
+    }
+}
+
+fn presentation_result(
+    acquire_suboptimal: bool,
+    result: Result<bool, vk::Result>,
+) -> PresentResult {
+    match result {
+        Ok(present_suboptimal) => PresentResult::Presented {
+            recreate: acquire_suboptimal || present_suboptimal,
+        },
+        Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => PresentResult::OutOfDate,
+        Err(error) => panic!("vkQueuePresentKHR failed: {error:?}"),
     }
 }
 
@@ -144,6 +250,27 @@ fn image_count(caps: &vk::SurfaceCapabilitiesKHR, preferred: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suboptimal_frames_count_as_presented_and_request_recreation() {
+        use PresentResult::*;
+        assert_eq!(
+            presentation_result(false, Ok(false)),
+            Presented { recreate: false }
+        );
+        assert_eq!(
+            presentation_result(true, Ok(false)),
+            Presented { recreate: true }
+        );
+        assert_eq!(
+            presentation_result(false, Ok(true)),
+            Presented { recreate: true }
+        );
+        assert_eq!(
+            presentation_result(true, Err(vk::Result::ERROR_OUT_OF_DATE_KHR)),
+            OutOfDate
+        );
+    }
 
     #[test]
     fn image_count_respects_both_limits_and_unbounded_maximum() {
