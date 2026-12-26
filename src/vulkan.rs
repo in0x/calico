@@ -1,3 +1,4 @@
+mod buffer;
 mod frame;
 mod swapchain;
 
@@ -8,6 +9,7 @@ use ash::{
     khr,
     vk::{self, Handle, TaggedStructure},
 };
+use gpu_allocator::vulkan::{Allocator, AllocatorCreateDesc};
 use sdl3::video::Window;
 use std::ffi::CString;
 use swapchain::Swapchain;
@@ -28,6 +30,7 @@ pub struct Vulkan {
 struct GraphicsDevice {
     gpu: vk::PhysicalDevice,
     device: ash::Device,
+    allocator: Option<Allocator>,
     queue_family_index: u32,
     queue: GraphicsQueue,
     swapchain: Swapchain,
@@ -159,6 +162,7 @@ impl Vulkan {
                     .get_physical_device_features2(gpu, &mut features);
             }
             if supported12.timeline_semaphore == vk::FALSE
+                || supported12.buffer_device_address == vk::FALSE
                 || supported13.synchronization2 == vk::FALSE
                 || supported13.dynamic_rendering == vk::FALSE
             {
@@ -191,8 +195,9 @@ impl Vulkan {
                 let name = properties.device_name_as_c_str().unwrap_or(c"<unknown>");
                 let driver = driver.driver_name_as_c_str().unwrap_or(c"<unknown>");
                 // A fresh chain avoids enabling unrelated features from the query.
-                let mut enabled12 =
-                    vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
+                let mut enabled12 = vk::PhysicalDeviceVulkan12Features::default()
+                    .timeline_semaphore(true)
+                    .buffer_device_address(true);
                 let mut enabled13 = vk::PhysicalDeviceVulkan13Features::default()
                     .synchronization2(true)
                     .dynamic_rendering(true);
@@ -211,6 +216,7 @@ impl Vulkan {
                     },
                     swapchain: Swapchain::new(&self.instance, &device),
                     device,
+                    allocator: None,
                     slots: Default::default(),
                     next_slot: 0,
                 };
@@ -219,6 +225,16 @@ impl Vulkan {
                     vk::Queue::null(),
                     "vkGetDeviceQueue returned a null graphics queue"
                 );
+                let allocator = Allocator::new(&AllocatorCreateDesc {
+                    instance: self.instance.clone(),
+                    physical_device: gpu,
+                    device: graphics.device.clone(),
+                    buffer_device_address: true,
+                    debug_settings: Default::default(),
+                    allocation_sizes: Default::default(),
+                })
+                .expect("Failed to create Vulkan memory allocator");
+                graphics.allocator = Some(allocator);
                 graphics.create_frame_resources();
                 println!(
                     "Using {name:?} with driver {driver:?} and queue family {} for graphics and presentation",
@@ -233,7 +249,7 @@ impl Vulkan {
         let driver = "a Vulkan driver";
         panic!(
             "Calico requires {driver} with Vulkan 1.4, swapchain, graphics/present support, \
-             timeline semaphores, synchronization2 and dynamic rendering"
+             timeline semaphores, buffer device addresses, synchronization2 and dynamic rendering"
         );
     }
 }
@@ -279,6 +295,8 @@ impl Drop for GraphicsDevice {
         }
         self.swapchain.destroy(&self.device);
         self.destroy_frame_resources();
+        // The allocator frees its remaining memory blocks through the live device.
+        drop(self.allocator.take());
         unsafe { self.device.destroy_device(None) };
     }
 }

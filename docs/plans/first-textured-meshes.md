@@ -46,10 +46,12 @@ results or resolve the [presentation completion risk](#swapchain-teardown).
 **Checkpoint 2 in progress.** The [triangle shaders](../../shaders/triangle.slang)
 compile through the [Rust Slang bindings](#shader-toolchain). The
 [Rust layouts](#layout-verification) match Slang reflection and both stages
-pass SPIR-V validation. The renderer still presents the clear pass.
+pass SPIR-V validation. The [buffer smoke test](#gpu-memory) passes.
+The renderer still presents the clear pass.
 
-**Next step.** Integrate [GPU memory allocation](#gpu-memory) and verify
-buffer allocation, binding and release before staging the triangle upload.
+**Next step.** [Stage and upload](#upload-architecture) the triangle's
+vertices and indices. Verify copy synchronization and staging retirement
+before drawing.
 
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
@@ -161,23 +163,21 @@ Revisit them if we need that guarantee or non-blocking recreation.
 
 ## GPU memory
 
-Use `gpu-allocator` to suballocate Vulkan memory for buffers and images.
-Calico still packs meshes within buffers and decides when GPU use has
-[completed](#submission-completion) so allocations can be freed.
+Calico suballocates [buffer memory](../architecture/vulkan.md#buffer-memory)
+with [the pinned gpu-allocator fork](../development/dependencies.md#vulkan-bindings).
+Use the same allocator for images when adding depth and textures.
 
 KosmicKrisp on the M1 Pro reported one memory type, both device-local
 and host-visible. On discrete GPUs targeting Windows, device-local
 memory may be inaccessible to the CPU.
 
-Carry the fix for [our ash revision](../development/dependencies.md#vulkan-bindings)
-as one commit on a fork of `gpu-allocator` 0.28.0. Pin that commit in
-`[patch.crates-io]` and commit the updated lockfile. This keeps the change
-easy to review and lets a fresh checkout build without a patch script.
-Remove the override once a compatible upstream release is available.
-
-An isolated build passed after replacing three `push_next` calls with
-unsafe `TaggedStructure::extend` calls. Runtime allocation and binding
-remain untested.
+The [smoke test](../../README.md#build-and-run) creates triangle-sized
+index, vertex and staging buffers. On the M1 Pro, a Vulkan trace showed
+all three bound to one 64 MiB block at offsets 0, 256 and 512 bytes.
+The vertex address was nonzero and the staging allocation was mapped.
+After releasing the buffers, the allocator reported no live allocations.
+It freed the block before device destruction. This test submits no buffer
+commands. Uploads and discrete GPU memory remain untested.
 
 ## Upload architecture
 

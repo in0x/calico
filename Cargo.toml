@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 ash = "0.38"
+gpu-allocator = { version = "0.28", default-features = false, features = ["std", "vulkan"] }
 # SDL's optional ash aliases expect AllocationCallbacks<'static>, which the pinned ash lacks.
 sdl3 = { version = "0.23", features = ["build-from-source-static"] }
 shader-layout-derive = { path = "crates/shader-layout-derive" }
@@ -16,3 +17,5 @@ libloading = "0.8"
 # Use the Vulkan 1.4 bindings for Calico and compatible transitive dependencies.
 [patch.crates-io]
 ash = { git = "https://github.com/ash-rs/ash", rev = "262b731dca440eba411f2abd70cbfc3c7edec0d2" }
+# Adapt gpu-allocator 0.28.0's push_next calls to the pinned ash API.
+gpu-allocator = { git = "https://github.com/in0x/gpu-allocator", rev = "d1c8b97e16354aebe72ab931b23658ffd8a3e134" }

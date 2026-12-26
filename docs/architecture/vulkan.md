@@ -18,12 +18,21 @@ images use exclusive sharing without queue family ownership transfers.
 On macOS, Calico requires [KosmicKrisp](../platforms/macos.md).
 
 Device creation checks and enables dynamic rendering for the clear pass,
-synchronization2 for barriers and queue submission, and timeline semaphores
-for tracking frame slot reuse.
+synchronization2 for barriers and queue submission, timeline semaphores
+for tracking frame slot reuse and buffer device addresses for vertex pulling.
 
 Check optional features and limits against each workload. An API version
 alone cannot establish that a driver supports a particular bindless layout.
 Verify the layout with a small rendering test on the target hardware.
+
+## Buffer memory
+
+The graphics device owns one [gpu-allocator](../development/dependencies.md#vulkan-bindings)
+allocator. It requests address-capable memory blocks so a vertex buffer
+can share a block with other buffers. Each [buffer](../../src/vulkan/buffer.rs)
+keeps its allocation until the caller has finished all GPU use and destroys
+the buffer. Returning the allocation makes its range available for reuse.
+The allocator can retain the backing block until device teardown.
 
 ## Frame lifetime
 

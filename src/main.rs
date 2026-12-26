@@ -46,6 +46,12 @@ fn main() {
     // SAFETY: Reverse declaration order keeps the window and SDL loader
     // alive through Vulkan teardown, including during panic unwinding.
     let mut vulkan = unsafe { vulkan::Vulkan::new(&window) };
+    if smoke_test {
+        vulkan.smoke_test_buffers(
+            size_of::<[mesh::Vertex; 3]>() as u64,
+            size_of::<[u16; 3]>() as u64,
+        );
+    }
     let mut events = sdl
         .event_pump()
         .expect("Failed to create the SDL event pump");

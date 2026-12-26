@@ -7,6 +7,13 @@ the same [Vulkan 1.4](../architecture/vulkan.md) bindings. Before removing
 the patch, check that the released ash version exposes the required APIs
 and that crates exchanging Vulkan handles resolve to the same ash version.
 
+The [gpu-allocator fork](https://github.com/in0x/gpu-allocator/commit/d1c8b97e16354aebe72ab931b23658ffd8a3e134)
+adapts 0.28.0 to that ash revision. Each extension struct starts with an
+empty `pNext` chain, so `TaggedStructure::push` can replace `push_next`.
+Remove the allocator patch when an upstream release supports the same
+bindings. Check with `cargo tree --locked -i ash` and the
+[smoke test](../../README.md#build-and-run).
+
 ## SDL3
 
 Building SDL3 statically adds a native build step but saves developers a

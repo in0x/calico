@@ -23,8 +23,8 @@ Calico prefers three swapchain images by default. Use
 `cargo run --locked -- --swapchain-images 2` to prefer two. Surface limits
 and driver allocation determine the actual count.
 
-Press Escape or close the window to quit. To test presentation across startup,
-resize, minimize, restore and shutdown automatically, run
+Press Escape or close the window to quit. To test buffer allocation and
+presentation across startup, resize, minimize, restore and shutdown, run
 
 ```sh
 cargo run --locked -- --smoke-test
