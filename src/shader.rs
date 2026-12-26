@@ -1,3 +1,5 @@
+pub mod layout;
+
 use shader_slang::{self as slang, Downcast, Stage};
 use std::io::Cursor;
 
@@ -7,11 +9,13 @@ pub struct GraphicsShaders {
     pub fragment: Vec<u32>,
 }
 
+/// Verify the linked push constant block and its pointees against `push_constants`.
 /// Each SPIR-V module exports its entry point as `main`.
 pub fn compile_graphics(
     path: &str,
     vertex: &str,
     fragment: &str,
+    push_constants: &layout::Layout,
 ) -> Result<GraphicsShaders, String> {
     let global = slang::GlobalSession::new().ok_or("Failed to initialize Slang")?;
     // Slang 2025.6.1 ignores scalar layout on the session for push constants.
@@ -46,9 +50,11 @@ pub fn compile_graphics(
         ])
         .map_err(diagnostics)?;
     let linked = program.link().map_err(diagnostics)?;
-    let layout = linked.layout(0).map_err(diagnostics)?;
+    let reflection = linked.layout(0).map_err(diagnostics)?;
+    layout::check_push_constants(reflection, push_constants)
+        .map_err(|error| format!("{path}: {error}"))?;
     let compile = |index, name, stage| {
-        let entry = layout
+        let entry = reflection
             .entry_point_by_index(index)
             .ok_or("Missing linked entry point")?;
         if entry.stage() != stage {
@@ -71,14 +77,21 @@ pub fn compile_graphics(
 
 #[cfg(test)]
 mod tests {
+    use super::layout::ShaderLayout;
     use super::*;
+    use crate::mesh::Draw;
     use std::io::Write;
     use std::process::{Command, Stdio};
 
     #[test]
     fn triangle_stages_pass_vulkan_validation() {
-        let shaders =
-            compile_graphics("shaders/triangle.slang", "vertexMain", "fragmentMain").unwrap();
+        let shaders = compile_graphics(
+            "shaders/triangle.slang",
+            "vertexMain",
+            "fragmentMain",
+            &Draw::LAYOUT,
+        )
+        .unwrap();
         for (stage, words) in [("vertex", shaders.vertex), ("fragment", shaders.fragment)] {
             let mut validator = Command::new("spirv-val")
                 .args(["--target-env", "vulkan1.4", "--scalar-block-layout", "-"])
@@ -95,9 +108,73 @@ mod tests {
     }
 
     #[test]
+    fn reports_moved_vertex_field_through_device_address() {
+        let error = compile_graphics(
+            "tests/shaders/moved_uv.slang",
+            "vertexMain",
+            "fragmentMain",
+            &Draw::LAYOUT,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("draw.vertices.uv offset: Rust 12, Slang 16"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_signedness_change_at_same_size() {
+        #[repr(C)]
+        #[derive(ShaderLayout)]
+        struct Params {
+            index: u32,
+            transform: [[f32; 2]; 2],
+        }
+
+        let error = compile_graphics(
+            "tests/shaders/field_types.slang",
+            "vertexMain",
+            "fragmentMain",
+            &Params::LAYOUT,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("params.index scalar: Rust Uint32, Slang Int32"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_column_major_matrix_at_same_size() {
+        #[repr(C)]
+        #[derive(ShaderLayout)]
+        struct Params {
+            index: i32,
+            transform: [[f32; 2]; 2],
+        }
+
+        let error = compile_graphics(
+            "tests/shaders/field_types.slang",
+            "vertexMain",
+            "fragmentMain",
+            &Params::LAYOUT,
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("params.transform storage: Rust RowMajor, Slang ColumnMajor"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rejects_swapped_entry_points() {
-        let error =
-            compile_graphics("shaders/triangle.slang", "fragmentMain", "vertexMain").unwrap_err();
+        let error = compile_graphics(
+            "shaders/triangle.slang",
+            "fragmentMain",
+            "vertexMain",
+            &Draw::LAYOUT,
+        )
+        .unwrap_err();
         assert!(
             error.contains("fragmentMain") && error.contains("Vertex"),
             "{error}"
@@ -106,8 +183,13 @@ mod tests {
 
     #[test]
     fn reports_slang_diagnostics() {
-        let error = compile_graphics("tests/shaders/invalid.slang", "vertexMain", "fragmentMain")
-            .unwrap_err();
+        let error = compile_graphics(
+            "tests/shaders/invalid.slang",
+            "vertexMain",
+            "fragmentMain",
+            &Draw::LAYOUT,
+        )
+        .unwrap_err();
         assert!(
             error.contains("invalid.slang") && error.contains("undefinedColor"),
             "{error}"

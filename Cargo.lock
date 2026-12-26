@@ -52,6 +52,7 @@ dependencies = [
  "ash",
  "libloading",
  "sdl3",
+ "shader-layout-derive",
  "shader-slang",
 ]
 
@@ -338,6 +339,14 @@ dependencies = [
  "sdl3-sys",
  "sdl3-ttf-src",
  "vcpkg",
+]
+
+[[package]]
+name = "shader-layout-derive"
+version = "0.1.0"
+dependencies = [
+ "quote",
+ "syn",
 ]
 
 [[package]]

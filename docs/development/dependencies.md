@@ -25,8 +25,9 @@ headers and matching shared library.
 Set `VULKAN_SDK` to the SDK root containing `include/slang`, `lib` and `bin`.
 The M1 Pro tests used SDK 1.4.309.0 with Slang 2025.6.1.
 
-Run `cargo test --locked shader::` to compile the triangle in process and
-validate both stages without a GPU. These tests also need `spirv-val`
+Run `cargo test --locked shader::` to compile the triangle in process,
+compare Rust layouts with Slang reflection and validate both stages
+without a GPU. These tests also need `spirv-val`
 on `PATH` with Vulkan 1.4 support.
 
 Both Calico and its tests load Slang at runtime. On macOS, if the SDK

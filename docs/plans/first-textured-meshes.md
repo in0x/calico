@@ -44,11 +44,12 @@ uniform blue clear. These runs did not exercise out-of-date or suboptimal
 results or resolve the [presentation completion risk](#swapchain-teardown).
 
 **Checkpoint 2 in progress.** The [triangle shaders](../../shaders/triangle.slang)
-compile through the [Rust Slang bindings](#shader-toolchain). Both stages
+compile through the [Rust Slang bindings](#shader-toolchain). The
+[Rust layouts](#layout-verification) match Slang reflection and both stages
 pass SPIR-V validation. The renderer still presents the clear pass.
 
-**Next step.** Implement [layout verification](#layout-verification) for
-the triangle's vertex and push constant data.
+**Next step.** Integrate [GPU memory allocation](#gpu-memory) and verify
+buffer allocation, binding and release before staging the triangle upload.
 
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
@@ -286,24 +287,22 @@ support for that layout. Shader execution remains untested.
 
 ### Layout verification
 
-Write both definitions by hand. Derive `ShaderLayout` on shared
-`#[repr(C)]` Rust structs so the validator can inspect their fields
-without a separate list to maintain. Compare the derived metadata with
-Slang reflection. Fixed Rust assertions alone would miss shader changes.
+Keep the [Rust](../../src/mesh.rs) and [Slang](../../shaders/triangle.slang)
+definitions handwritten. The [`ShaderLayout` derive](../../crates/shader-layout-derive/src/lib.rs)
+gets field names, types and offsets from each `#[repr(C)]` struct.
+Callers pass the expected push constant layout to `compile_graphics` as
+`&Layout`, so they can select a layout at runtime. For the triangle,
+the [validator](../../src/shader/layout.rs) compares `&Draw::LAYOUT` with
+the linked block and follows `DeviceAddress<Vertex>` to the vertex layout.
+This catches changes on either side without a separate field list.
 
-Match fields by name and check their types (including signedness), offsets
-and sizes. Check struct size, array stride, matrix dimensions and storage
-order. Report the field path and both values on a mismatch.
-
-For the triangle, a temporary Rust reflection probe and SPIR-V disassembly
-agreed on a 72-byte push constant block with the vertex address at byte 0
-and a row-major transform at byte 8. Following the pointer exposed the
-20-byte vertex stride and field offsets of 0 and 12. The earlier C++ probe
-used separate image and sampler arrays and reported an 80-byte block.
-
-Move the UV field in the shader and confirm the check reports its offset.
-Separately, change a shader field from `uint` to `int` and verify the
-type mismatch is caught even though the byte layout is unchanged.
+The triangle's 72-byte block has the vertex address at byte 0 and a row-major
+4×4 transform at byte 8. The vertex stride is 20 bytes, with position at
+byte 0 and UV at byte 12. The check compares fields by name, type, offset
+and size, including struct size and stride, matrix dimensions and storage order.
+The [shader tests](../development/dependencies.md#slang) verify diagnostics
+for UV moving to byte 16, an integer signedness mismatch and a column-major
+matrix with unchanged dimensions.
 
 ## Graphics pipeline
 

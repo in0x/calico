@@ -7,6 +7,7 @@ edition = "2024"
 ash = "0.38"
 # SDL's optional ash aliases expect AllocationCallbacks<'static>, which the pinned ash lacks.
 sdl3 = { version = "0.23", features = ["build-from-source-static"] }
+shader-layout-derive = { path = "crates/shader-layout-derive" }
 shader-slang = "0.1.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -1,4 +1,5 @@
 mod clear;
+mod mesh;
 mod shader;
 mod vulkan;
 
