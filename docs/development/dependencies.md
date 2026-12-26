@@ -17,3 +17,22 @@ The `sdl3-sys` alias expects `vk::AllocationCallbacks<'static>`, while ash
 defines that type without a lifetime parameter. Recheck the alias when
 upgrading either dependency. Until then, keep Vulkan handle conversions
 at the [SDL boundary](../../src/vulkan.rs).
+
+## Slang
+
+Building Calico requires libclang for bindgen and the Vulkan SDK's Slang
+headers and matching shared library.
+Set `VULKAN_SDK` to the SDK root containing `include/slang`, `lib` and `bin`.
+The M1 Pro tests used SDK 1.4.309.0 with Slang 2025.6.1.
+
+Run `cargo test --locked shader::` to compile the triangle in process and
+validate both stages without a GPU. These tests also need `spirv-val`
+on `PATH` with Vulkan 1.4 support.
+
+Both Calico and its tests load Slang at runtime. On macOS, if the SDK
+libraries aren't installed in `/usr/local/lib`, point the process at the SDK copy.
+
+```sh
+DYLD_LIBRARY_PATH="$VULKAN_SDK/lib" cargo run --locked
+DYLD_LIBRARY_PATH="$VULKAN_SDK/lib" cargo test --locked shader::
+```

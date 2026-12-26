@@ -1,4 +1,5 @@
 mod clear;
+mod shader;
 mod vulkan;
 
 use ash::vk::{self, PipelineStageFlags2 as Stage};

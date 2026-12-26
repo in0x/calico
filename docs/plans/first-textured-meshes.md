@@ -43,8 +43,12 @@ waits across twelve submissions. Captures from all three stages showed a
 uniform blue clear. These runs did not exercise out-of-date or suboptimal
 results or resolve the [presentation completion risk](#swapchain-teardown).
 
-**Next step.** For checkpoint 2, verify the [Rust Slang bindings](#shader-toolchain)
-by compiling the triangle shaders and checking SPIR-V and diagnostics.
+**Checkpoint 2 in progress.** The [triangle shaders](../../shaders/triangle.slang)
+compile through the [Rust Slang bindings](#shader-toolchain). Both stages
+pass SPIR-V validation. The renderer still presents the clear pass.
+
+**Next step.** Implement [layout verification](#layout-verification) for
+the triangle's vertex and push constant data.
 
 1. **Present a clear color.** Retain the selected device and queue information,
    create the [swapchain](#swapchain-configuration) and
@@ -265,21 +269,20 @@ that skipped acquisition leaves upload retirement intact.
 
 ## Shader toolchain
 
-Try Slang for the first meshes. A typed `Vertex*` lets the vertex shader
+Use Slang for the first meshes. A typed `Vertex*` lets the vertex shader
 index directly into the mesh using the address in the push constants.
 
-Try [shader-slang](https://docs.rs/crate/shader-slang/0.1.0) to call Slang
-in process from Rust. Verify that Calico can compile a shader module,
-retrieve SPIR-V and report diagnostics. The 0.1.0 wrapper loads modules
-by name and does not expose Slang's source string entry point.
+The [compiler](../../src/shader.rs) calls
+[shader-slang](https://docs.rs/crate/shader-slang/0.1.0) in process.
+The wrapper loads modules by name. Callers decide when to compile.
+The [shader tests](../development/dependencies.md#slang)
+check compiler diagnostics, reject swapped stages and run `spirv-val`
+for Vulkan 1.4 with scalar block layout enabled.
 
-A standalone C++ probe on the M1 Pro passed source text to the Vulkan
-SDK's Slang 2025.6.1 library and retrieved SPIR-V for both stages.
-The probe used vertex pulling and separate image and sampler arrays.
-Both stages passed
-`spirv-val` for Vulkan 1.4 with scalar block layout enabled. The packed
-20-byte vertex failed validation without it. KosmicKrisp reported support
-for that layout. Shader execution remains untested.
+On the M1 Pro, disassembly showed SPIR-V 1.6 with `main` in each module.
+The vertex stage uses `VertexIndex` directly and passes UV at location 0.
+Validation failed without scalar block layout. KosmicKrisp reported
+support for that layout. Shader execution remains untested.
 
 ### Layout verification
 
@@ -292,9 +295,12 @@ Match fields by name and check their types (including signedness), offsets
 and sizes. Check struct size, array stride, matrix dimensions and storage
 order. Report the field path and both values on a mismatch.
 
-The native Slang reflection API reported an 80-byte push constant block
-in the probe. Following the vertex pointer exposed the 20-byte stride
-and field offsets of 0 and 12. Verify this through the Rust bindings.
+For the triangle, a temporary Rust reflection probe and SPIR-V disassembly
+agreed on a 72-byte push constant block with the vertex address at byte 0
+and a row-major transform at byte 8. Following the pointer exposed the
+20-byte vertex stride and field offsets of 0 and 12. The earlier C++ probe
+used separate image and sampler arrays and reported an 80-byte block.
+
 Move the UV field in the shader and confirm the check reports its offset.
 Separately, change a shader field from `uint` to `int` and verify the
 type mismatch is caught even though the byte layout is unchanged.

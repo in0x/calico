@@ -11,6 +11,6 @@
 ## Development
 
 - [Independent code review](development/code-review.md) — reviewer instructions and reporting expectations.
-- [Build dependencies](development/dependencies.md) — the ash pin and SDL3 upgrade constraints.
+- [Build dependencies](development/dependencies.md) — the ash pin, SDL3 upgrade constraints and Slang setup.
 - [Vulkan on macOS](platforms/macos.md) — how Calico selects KosmicKrisp.
 - [Documentation conventions](contributing.md) — where to write things down and how to archive a plan.

@@ -9,8 +9,9 @@ dynamic rendering. It pauses rendering while minimized.
 
 ## Build and run
 
-You'll need a Rust toolchain supporting edition 2024, CMake and a native C
-compiler. Cargo builds SDL3 from source. Running Calico requires a Vulkan loader
+You'll need a Rust toolchain supporting edition 2024, CMake, a native C
+compiler and [Slang with libclang](docs/development/dependencies.md#slang).
+Cargo builds SDL3 from source. Running Calico requires a Vulkan loader
 and a [compatible Vulkan 1.4 device](docs/architecture/vulkan.md).
 On macOS, check the [KosmicKrisp paths](docs/platforms/macos.md) before launching.
 
